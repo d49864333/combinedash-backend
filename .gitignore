@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build and cache
+.cache/
+.eslintcache
+dist/
+build/
+*.tsbuildinfo
+
+# Logs and runtime
+.logs/
+logs/
+*.log
+.aminoid-pids.json
+.media_tmp/
+mysql_data/
+test.db
+*.sqlite
+
+# Database backups
+backups/
+*.sql.gz
+*.dump
+*.bak
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+rcconfigenv*
+
+# OS
+.DS_Store
+Thumbs.db
+
+uploads/media/*_audit.png
+uploads/media/*_test_px.png
