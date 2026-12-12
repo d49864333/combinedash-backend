@@ -41,3 +41,68 @@ local workspace.
    `VITE_AR_SOCKET_URL`, ensure each points to the same Railway backend.
 4. Redeploy after changing Vite environment variables; they are embedded at
    build time.
+
+## Copy existing local MySQL data to Railway
+
+The local workspace currently contains no database dump files, local MySQL
+service, or configured source/target connection variables. The migration
+script discovers schemas only when run on a computer that can connect to the
+local MySQL server; it does not guess credentials or create data.
+
+Run this from PowerShell on the computer with the source database. Use Railway's
+public TCP connection URL (the private `*.railway.internal` host is not
+reachable from a local computer). Enter each URL at the secure prompt so
+credentials are not written into command history:
+
+```powershell
+Set-Location 'D:\AMINOID AI\combined dashboard\combined-dashboard_backend'
+python -m pip install PyMySQL==1.1.1
+
+$sourceSecret = Read-Host 'Local MySQL URL' -AsSecureString
+$sourcePtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sourceSecret)
+try { $env:SOURCE_MYSQL_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($sourcePtr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($sourcePtr) }
+
+$targetSecret = Read-Host 'Railway public MySQL URL' -AsSecureString
+$targetPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($targetSecret)
+try { $env:TARGET_MYSQL_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($targetPtr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($targetPtr) }
+
+$env:MIGRATION_SOURCE_DATABASES = 'auto_resolution_platform,zivvy'
+$env:AR_SOURCE_DB = 'auto_resolution_platform'
+$env:SMM_SOURCE_DB = 'zivvy'
+python scripts\migrate_local_to_railway.py --discover
+python scripts\migrate_local_to_railway.py --dry-run
+```
+
+Review the discovered schemas and the JSON dry-run report before applying.
+Adjust `MIGRATION_SOURCE_DATABASES` to include every intended local application
+schema. Assign any additional schemas to `AR_SOURCE_DATABASES`,
+`SMM_SOURCE_DATABASES`, or `UNIFIED_SOURCE_DATABASES`; unclassified databases
+are reported as failed and are never copied. If the source user has access to
+unrelated databases, explicitly exclude them rather than sending unrelated
+data to Railway. Stop local app writes during backup and transfer. On Railway,
+unset `SEED_SUPERADMIN_EMAIL` and `SEED_SUPERADMIN_PASSWORD` during migration
+unless you intentionally want the separate first-boot admin seed; the migration
+script itself never creates accounts or default plans.
+
+Only after reviewing the dry-run, run:
+
+```powershell
+python scripts\migrate_local_to_railway.py --apply
+python scripts\migrate_local_to_railway.py --verify
+```
+
+`--apply` creates a compressed backup archive containing table DDL and every
+row from source and target tables under `%USERPROFILE%\AminoidMigration\backups`
+before writing. Reports are saved outside the repository under
+`%USERPROFILE%\AminoidMigration\reports`. The
+script performs inserts only: it does not update, delete, truncate, drop, or
+create tables. Exact existing rows are skipped; differing primary/unique-key
+rows and schema mismatches are reported, not overwritten. Railway migrations
+must have created the target tables first. A nonzero exit code means conflicts,
+missing rows, or failed rows remain for review.
+
+The source and target URLs are read only from process environment variables;
+never commit them, reports, or backups. Clear the variables after migration by
+closing the PowerShell window.
