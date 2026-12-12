@@ -1,5 +1,8 @@
 from pathlib import Path
 from typing import List
+from urllib.parse import quote_plus
+
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -21,11 +24,18 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # MySQL
-    DB_HOST: str = "localhost"
-    DB_PORT: int = 3306
-    DB_USER: str = "root"
-    DB_PASSWORD: str = ""
-    DB_NAME: str = "aminoid_unified_db"
+    DATABASE_URL: str = Field(
+        default="",
+        validation_alias=AliasChoices("DATABASE_URL", "MYSQL_URL"),
+    )
+    DB_HOST: str = Field(default="localhost", validation_alias=AliasChoices("MYSQLHOST", "DB_HOST"))
+    DB_PORT: int = Field(default=3306, validation_alias=AliasChoices("MYSQLPORT", "DB_PORT"))
+    DB_USER: str = Field(default="root", validation_alias=AliasChoices("MYSQLUSER", "DB_USER"))
+    DB_PASSWORD: str = Field(default="", validation_alias=AliasChoices("MYSQLPASSWORD", "DB_PASSWORD"))
+    DB_NAME: str = Field(
+        default="aminoid_unified_db",
+        validation_alias=AliasChoices("MYSQLDATABASE", "DB_NAME"),
+    )
     DB_POOL_MAX: int = 10
 
     # JWT
@@ -35,6 +45,9 @@ class Settings(BaseSettings):
     AMINOID_JWT_REFRESH_SECRET: str = ""
     JWT_EXPIRES_IN: str = "15m"
     JWT_REFRESH_EXPIRES_IN: str = "7d"
+    SEED_SUPERADMIN_NAME: str = "Platform Admin"
+    SEED_SUPERADMIN_EMAIL: str = ""
+    SEED_SUPERADMIN_PASSWORD: str = ""
 
     # Redis
     REDIS_HOST: str = "127.0.0.1"
@@ -115,9 +128,21 @@ class Settings(BaseSettings):
 
     @property
     def sqlalchemy_database_uri(self) -> str:
-        from urllib.parse import quote_plus
-        pwd = quote_plus(self.DB_PASSWORD)
-        return f"mysql+pymysql://{self.DB_USER}:{pwd}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
+        if self.DATABASE_URL:
+            uri = self.DATABASE_URL.strip()
+            if uri.startswith("mysql://"):
+                return uri.replace("mysql://", "mysql+pymysql://", 1)
+            if not uri.startswith("mysql+pymysql://"):
+                raise ValueError("DATABASE_URL must use MySQL (mysql:// or mysql+pymysql://)")
+            return uri
+
+        user = quote_plus(self.DB_USER)
+        password = quote_plus(self.DB_PASSWORD)
+        database = quote_plus(self.DB_NAME)
+        return (
+            f"mysql+pymysql://{user}:{password}@{self.DB_HOST}:{self.DB_PORT}/"
+            f"{database}?charset=utf8mb4"
+        )
 
     @property
     def cors_origin_list(self) -> List[str]:

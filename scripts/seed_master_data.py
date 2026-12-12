@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from app.config.settings import settings
 from app.core.security import hash_password
 from app.database.session import SessionLocal
 from app.models.core_ar import Organization, Plan, User
@@ -74,9 +75,13 @@ def seed_plans(db) -> int:
 
 
 def seed_superadmin_from_env(db) -> bool:
-    email = (os.getenv("SEED_SUPERADMIN_EMAIL") or "").strip().lower()
-    password = os.getenv("SEED_SUPERADMIN_PASSWORD") or ""
-    name = (os.getenv("SEED_SUPERADMIN_NAME") or "Platform Admin").strip()
+    email = (os.getenv("SEED_SUPERADMIN_EMAIL") or settings.SEED_SUPERADMIN_EMAIL).strip().lower()
+    password = os.getenv("SEED_SUPERADMIN_PASSWORD") or settings.SEED_SUPERADMIN_PASSWORD
+    name = (os.getenv("SEED_SUPERADMIN_NAME") or settings.SEED_SUPERADMIN_NAME).strip()
+    if bool(email) != bool(password):
+        raise ValueError(
+            "Set both SEED_SUPERADMIN_EMAIL and SEED_SUPERADMIN_PASSWORD to create the initial admin."
+        )
     if not email or not password:
         return False
 
@@ -86,7 +91,12 @@ def seed_superadmin_from_env(db) -> bool:
 
     org = db.query(Organization).filter(Organization.slug == "platform-admin").first()
     if not org:
-        org = Organization(name="Platform Administration", slug="platform-admin", status="active")
+        org = Organization(
+            name="Platform Administration",
+            slug="platform-admin",
+            owner_email=email,
+            is_active=True,
+        )
         db.add(org)
         db.flush()
 
@@ -95,7 +105,7 @@ def seed_superadmin_from_env(db) -> bool:
         organization_id=org.id,
         name=name,
         email=email,
-        password_hash=pw_hash,
+        password=pw_hash,
         role="super_admin",
         is_active=True,
     )
@@ -103,7 +113,12 @@ def seed_superadmin_from_env(db) -> bool:
 
     smm_org = db.query(SmmOrganization).filter(SmmOrganization.slug == f"ar-{org.id}").first()
     if not smm_org:
-        smm_org = SmmOrganization(name=org.name, slug=f"ar-{org.id}", plan="enterprise", is_active=True)
+        smm_org = SmmOrganization(
+            name=org.name,
+            slug=f"ar-{org.id}",
+            settings={"ar_organization_id": org.id},
+            is_active=True,
+        )
         db.add(smm_org)
         db.flush()
 
@@ -125,14 +140,19 @@ def seed_superadmin_from_env(db) -> bool:
     return True
 
 
-def main() -> None:
+def seed_master_data() -> tuple[int, bool]:
     db = SessionLocal()
     try:
         plans_added = seed_plans(db)
-        sa_created = seed_superadmin_from_env(db)
-        print(f"SEED_COMPLETE: plans_added={plans_added}, superadmin_created={sa_created}")
+        superadmin_created = seed_superadmin_from_env(db)
+        return plans_added, superadmin_created
     finally:
         db.close()
+
+
+def main() -> None:
+    plans_added, superadmin_created = seed_master_data()
+    print(f"SEED_COMPLETE: plans_added={plans_added}, superadmin_created={superadmin_created}")
 
 
 if __name__ == "__main__":

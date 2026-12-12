@@ -11,6 +11,7 @@ from app.config.settings import settings
 from app.core.auth_routes import router as auth_router
 from app.core.redis_client import is_redis_ready
 from app.database.session import check_db_health
+from app.database.startup import initialize_database
 from app.modules.auto_resolution.routes.ar_routes import router as ar_router
 from app.modules.auto_resolution.routes.ar_extended_routes import router as ar_extended_router
 from app.modules.auto_resolution.routes.ar_parity_routes import router as ar_parity_router
@@ -32,6 +33,11 @@ logger = logging.getLogger("aminoid.api")
 async def lifespan(_app: FastAPI):
     logger.info("Starting Aminoid AI Unified Platform API (Python FastAPI) on port %s", settings.PORT)
     set_event_loop(asyncio.get_running_loop())
+    try:
+        initialize_database()
+    except Exception:
+        logger.exception("Database initialization failed; refusing to start the API.")
+        raise
     start_scheduler()
     try:
         yield

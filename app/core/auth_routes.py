@@ -164,6 +164,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
         "success": True,
         "data": {
             "accessToken": create_access_token(payload, expires_minutes=60),
+            "refreshToken": create_access_token({**payload, "type": "refresh"}, expires_minutes=60 * 24 * 7),
             "user": {"id": user.id, "name": user.name, "email": user.email, "role": user.role, "organizationId": org.id},
         },
     }
